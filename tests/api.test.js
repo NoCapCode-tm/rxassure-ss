@@ -13,6 +13,7 @@ process.env.CORS_ORIGINS =
 process.env.PUBLIC_STOREFRONT_BASE_URL = 'https://up.rxassure.store';
 
 const { createApp } = await import('../src/server.js');
+const { normalizeMongoUri } = await import('../src/config/db.js');
 const { default: Admin } = await import('../src/models/Admin.js');
 const { default: Store } = await import('../src/models/Store.js');
 const { default: MedicineStock } = await import('../src/models/MedicineStock.js');
@@ -165,6 +166,21 @@ describe('storeHelpers unit tests', () => {
     assert.equal(hospitalSerialized.ptr, 21.5);
     assert.equal(hospitalSerialized.ptc, 33.75);
     assert.equal('mrp' in hospitalSerialized, false);
+  });
+
+  it('normalizeMongoUri percent-encodes unescaped @ and / in credentials idempotently', () => {
+    assert.equal(
+      normalizeMongoUri('mongodb+srv://user:p@ss@cluster0.example.mongodb.net/'),
+      'mongodb+srv://user:p%40ss@cluster0.example.mongodb.net/',
+    );
+    assert.equal(
+      normalizeMongoUri('mongodb+srv://user:p%40ss@cluster0.example.mongodb.net/?retryWrites=true'),
+      'mongodb+srv://user:p%40ss@cluster0.example.mongodb.net/?retryWrites=true',
+    );
+    assert.equal(
+      normalizeMongoUri('mongodb+srv://user:p/a?s@s@cluster0.example.mongodb.net/db'),
+      'mongodb+srv://user:p%2Fa%3Fs%40s@cluster0.example.mongodb.net/db',
+    );
   });
 });
 
