@@ -589,6 +589,50 @@ describe('RxAssure Express API integration tests', () => {
     assert.equal(notFoundRes.status, 404);
   });
 
+  it('GET /api/public/stores returns active public directory stores with cache headers', async () => {
+    const storeId = new mongoose.Types.ObjectId();
+    mock.method(Store, 'find', () => ({
+      sort() {
+        return this;
+      },
+      limit() {
+        return this;
+      },
+      lean: async () => [
+        {
+          _id: storeId,
+          storeType: 'retail',
+          storeName: 'Sharma Medical Store',
+          stateCode: 'up',
+          city: 'agra',
+          locality: 'Sanjay Place',
+          storeSlug: 'demo-sharma-medical',
+          address: 'Sanjay Place, Agra 282002',
+          registeredMobile: '9876543210',
+          drugLicenseNumber: 'UP-AG-20-123456 / 21-123457',
+          licenseHolderName: 'Rajesh Sharma',
+          licenseValidTill: new Date('2029-12-31'),
+          pharmacistName: 'Amit Verma',
+          pharmacistRegNumber: 'UPPC-45678',
+          pharmacistPhotoUrl:
+            'https://res.cloudinary.com/demo/image/upload/p.jpg',
+          templateId: 'classic-medical',
+          colorTheme: 'clinical-emerald',
+          lastStockUpdatedAt: new Date(),
+          isActive: true,
+        },
+      ],
+    }));
+
+    const res = await invokeApp(app, '/api/public/stores');
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get('cache-control'), 'public, max-age=60');
+    const data = await res.json();
+    assert.equal(data.stores.length, 1);
+    assert.equal(data.stores[0].citySlug, 'agra');
+    assert.equal(data.stores[0].storeSlug, 'demo-sharma-medical');
+  });
+
   it('GET /api/admin/dashboard returns KPI stats and paginated submissions', async () => {
     const storeId = new mongoose.Types.ObjectId();
     mock.method(Store, 'aggregate', async () => [

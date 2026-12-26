@@ -508,6 +508,33 @@ async function loadPublicStoreData(cityParam, slugParam) {
 }
 
 /**
+ * GET /api/public/stores
+ * Public directory listing of active UPFSDA-compliant stores for up.rxassure.store home.
+ */
+export const listPublicStores = asyncHandler(async (req, res) => {
+  const filter = { isActive: true, ...buildSearchFilter(req.query) };
+  if (req.query.city) {
+    const cleanCity = slugify(req.query.city);
+    if (cleanCity) filter.city = cleanCity;
+  }
+
+  const limit = Math.min(
+    100,
+    Math.max(1, Number.parseInt(req.query.limit, 10) || 50),
+  );
+
+  const stores = await Store.find(filter)
+    .sort({ createdAt: -1 })
+    .limit(limit)
+    .lean();
+
+  res.set('Cache-Control', 'public, max-age=60');
+  res.status(200).json({
+    stores: stores.map(serializePublicStore),
+  });
+});
+
+/**
  * GET /api/public/stores/:city/:storeSlug
  * Primary public endpoint returning { store, stock } with strict retail privacy.
  */
