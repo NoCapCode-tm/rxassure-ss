@@ -18,6 +18,7 @@ import {
   listStores,
 } from './controllers/storeController.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
+import Admin from './models/Admin.js';
 
 function parseCorsOrigins(rawValue) {
   const defaults = [
@@ -115,10 +116,29 @@ export function createApp() {
 
 const app = createApp();
 
+async function ensureInitialSuperadmin() {
+  const email = String(process.env.SUPERADMIN_EMAIL || '').trim().toLowerCase();
+  const password = String(process.env.SUPERADMIN_PASSWORD || '');
+  if (!email || !password) return;
+
+  const existingCount = await Admin.countDocuments();
+  if (existingCount > 0) return;
+
+  const passwordHash = await Admin.hashPassword(password);
+  await Admin.create({
+    email,
+    passwordHash,
+    name: 'RxAssure Superadmin',
+    role: 'superadmin',
+  });
+  console.log(`[auth] Bootstrapped initial superadmin: ${email}`);
+}
+
 async function startServer() {
   const port = Number(process.env.PORT) || 5000;
 
   await connectDB();
+  await ensureInitialSuperadmin();
 
   const server = app.listen(port, () => {
     console.log(`[server] RxAssure API listening on port ${port}`);
