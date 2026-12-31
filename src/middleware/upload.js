@@ -8,6 +8,7 @@ const ALLOWED_MIME_TYPES = new Set([
 ]);
 
 const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
+const MAX_INTAKE_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
 
 const storage = multer.memoryStorage();
 
@@ -28,6 +29,15 @@ const upload = multer({
   limits: {
     fileSize: MAX_FILE_SIZE_BYTES,
     files: 4,
+  },
+  fileFilter: imageFileFilter,
+});
+
+const intakeUpload = multer({
+  storage,
+  limits: {
+    fileSize: MAX_INTAKE_FILE_SIZE_BYTES,
+    files: 1,
   },
   fileFilter: imageFileFilter,
 });
@@ -59,6 +69,24 @@ export function uploadSingleImage(req, res, next) {
       files.image?.[0] ||
       files.file?.[0] ||
       null;
+    return next();
+  });
+}
+
+/**
+ * Handles public 5-step intake image upload (up to 10 MB).
+ */
+export function uploadIntakeImage(req, res, next) {
+  const fields = intakeUpload.fields([
+    { name: 'photo', maxCount: 1 },
+    { name: 'file', maxCount: 1 },
+    { name: 'image', maxCount: 1 },
+  ]);
+  fields(req, res, (err) => {
+    if (err) return next(err);
+    const files = req.files || {};
+    req.file =
+      files.photo?.[0] || files.image?.[0] || files.file?.[0] || null;
     return next();
   });
 }

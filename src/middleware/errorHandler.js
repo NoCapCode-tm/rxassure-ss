@@ -24,7 +24,7 @@ export function errorHandler(err, _req, res, _next) {
   if (err instanceof multer.MulterError) {
     if (err.code === 'LIMIT_FILE_SIZE') {
       return res.status(413).json({
-        message: 'Uploaded image exceeds the maximum 5 MB file size limit.',
+        message: 'Uploaded image exceeds the maximum file size limit.',
       });
     }
     return res.status(400).json({

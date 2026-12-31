@@ -17,6 +17,8 @@ const { normalizeMongoUri } = await import('../src/config/db.js');
 const { default: Admin } = await import('../src/models/Admin.js');
 const { default: Store } = await import('../src/models/Store.js');
 const { default: MedicineStock } = await import('../src/models/MedicineStock.js');
+const { default: DraftRequest } = await import('../src/models/DraftRequest.js');
+const { default: Enquiry } = await import('../src/models/Enquiry.js');
 const {
   slugify,
   isValidHttpUrl,
@@ -788,5 +790,133 @@ describe('RxAssure Express API integration tests', () => {
     assert.equal(res.status, 400);
     const data = await res.json();
     assert.match(data.message, /Unsupported image type/i);
+  });
+
+  it('POST /api/public/draft-requests validates consent and saves draft request', async () => {
+    const missingConsent = await invokeApp(app, '/api/public/draft-requests', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        fullName: 'Ramesh Agrawal',
+        mobileNumber: '9837011223',
+        pharmacyName: 'Agrawal Medical Store',
+        city: 'Agra',
+        fullAddress: '12 M.G. Road, Agra 282002',
+        consentAccepted: false,
+      }),
+    });
+    assert.equal(missingConsent.status, 400);
+
+    let savedPayload = null;
+    mock.method(DraftRequest, 'create', async (doc) => {
+      savedPayload = doc;
+      return {
+        ...doc,
+        _id: new mongoose.Types.ObjectId(),
+        createdAt: new Date(),
+      };
+    });
+
+    const okRes = await invokeApp(app, '/api/public/draft-requests', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        fullName: 'Ramesh Agrawal',
+        mobileNumber: '9837011223',
+        email: 'ramesh@agrawalmed.in',
+        pharmacyName: 'Agrawal Medical Store',
+        pharmacyType: 'retail',
+        city: 'Agra',
+        state: 'Uttar Pradesh',
+        fullAddress: '12 M.G. Road, Agra 282002',
+        deliveryChannel: 'both',
+        consentAccepted: true,
+      }),
+    });
+    assert.equal(okRes.status, 201);
+    const body = await okRes.json();
+    assert.match(body.draftRequest.referenceId, /^RXD-/);
+    assert.equal(savedPayload.owner.fullName, 'Ramesh Agrawal');
+    assert.equal(savedPayload.pharmacy.pharmacyType, 'retail');
+  });
+
+  it('POST /api/public/enquiries saves enquiry and admin routes return & update lists', async () => {
+    mock.method(Enquiry, 'create', async (doc) => ({
+      ...doc,
+      _id: new mongoose.Types.ObjectId(),
+      createdAt: new Date(),
+    }));
+
+    const enqRes = await invokeApp(app, '/api/public/enquiries', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: 'Suresh Gupta',
+        contact: '9811223344',
+        pharmacyOrHospitalName: 'Gupta Medicos',
+        serviceRequired: 'Hospital Pharmacy Website',
+        message: 'Need PTR/PTC listing setup',
+        consentAccepted: true,
+      }),
+    });
+    assert.equal(enqRes.status, 201);
+    const enqJson = await enqRes.json();
+    assert.match(enqJson.enquiry.referenceId, /^RXE-/);
+
+    const unauthDrafts = await invokeApp(app, '/api/admin/draft-requests');
+    assert.equal(unauthDrafts.status, 401);
+
+    const draftId = new mongoose.Types.ObjectId();
+    mock.method(DraftRequest, 'aggregate', async () => [
+      { total: [{ count: 1 }], new: [{ count: 1 }], in_progress: [], draft_sent: [], converted: [] },
+    ]);
+    mock.method(DraftRequest, 'countDocuments', async () => 1);
+    mock.method(DraftRequest, 'find', () => ({
+      sort() { return this; },
+      skip() { return this; },
+      limit() { return this; },
+      lean: async () => [
+        {
+          _id: draftId,
+          referenceId: 'RXD-20270101-AB12',
+          owner: { fullName: 'Ramesh Agrawal', mobileNumber: '9837011223' },
+          pharmacy: { pharmacyName: 'Agrawal Medical Store', city: 'Agra', pharmacyType: 'retail' },
+          status: 'new',
+        },
+      ],
+    }));
+
+    const adminDrafts = await invokeApp(app, '/api/admin/draft-requests', {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    assert.equal(adminDrafts.status, 200);
+    const draftsJson = await adminDrafts.json();
+    assert.equal(draftsJson.draftRequests.length, 1);
+    assert.equal(draftsJson.stats.newCount, 1);
+
+    const draftDoc = {
+      _id: draftId,
+      status: 'new',
+      adminNotes: '',
+      toObject() {
+        return { _id: this._id, status: this.status, adminNotes: this.adminNotes };
+      },
+      async save() {
+        return this;
+      },
+    };
+    mock.method(DraftRequest, 'findById', async () => draftDoc);
+
+    const patchDraft = await invokeApp(app, `/api/admin/draft-requests/${draftId}`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${adminToken}`,
+      },
+      body: JSON.stringify({ status: 'draft_sent', adminNotes: 'Sent WhatsApp preview' }),
+    });
+    assert.equal(patchDraft.status, 200);
+    const patchJson = await patchDraft.json();
+    assert.equal(patchJson.draftRequest.status, 'draft_sent');
   });
 });

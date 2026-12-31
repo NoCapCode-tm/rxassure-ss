@@ -5,6 +5,11 @@ const FOLDER_BY_CATEGORY = {
   pharmacists: 'rxassure/pharmacists',
   owners: 'rxassure/pharmacists',
   stores: 'rxassure/stores',
+  storefront: 'rxassure/intake/storefronts',
+  interior: 'rxassure/intake/interiors',
+  logo: 'rxassure/intake/logos',
+  intake_owner: 'rxassure/intake/owners',
+  intake: 'rxassure/intake',
 };
 
 function ensureCloudinaryConfigured() {
